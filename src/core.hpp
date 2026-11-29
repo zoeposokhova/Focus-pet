@@ -25,7 +25,7 @@ struct Goal {
 
 struct FocusState {
     std::vector<std::string> banned;
-    std::vector<Goal> goals;
+    //std::vector<Goal> goals;
 
     TimerState timer = TimerState::Stopped;
     int focus_duration = 25 * 60;
@@ -56,7 +56,7 @@ public:
     bool saveToFile(const std::string& path);
     bool loadFromFile(const std::string& path);
 
-    explicit FocusCore(FocusState initial = {});
+    explicit FocusCore(const FocusState &initial = {});
 
 private:
     static constexpr int min_focus_time = 15;
