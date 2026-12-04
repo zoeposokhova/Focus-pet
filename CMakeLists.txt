@@ -27,4 +27,5 @@ qt_add_resources(focus_pet "app_assets"
         PREFIX "/"
         FILES
         src/assets/bg.png
+        src/assets/fredoka-one.one-regular.ttf
 )

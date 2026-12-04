@@ -2,6 +2,8 @@
 
 #include <QMainWindow>
 #include <QPixmap>
+#include <QTimer>
+#include <QFont>
 
 class QPaintEvent;
 
@@ -17,8 +19,12 @@ protected:
 
 private:
     void loadAssets();
+    void TimerTick();
 
     static constexpr int kWindowSize = 512;
 
-    QPixmap bg_pixmap_;
+    QPixmap bg_pixmap;
+    QTimer focus_timer;
+    QFont timer_font;
+    int remaining = 20;
 };
