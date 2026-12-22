@@ -1,4 +1,4 @@
-#include "core.hpp"
+#include "../include/core.hpp"
 #include "third party/json.hpp"
 
 #include <string>

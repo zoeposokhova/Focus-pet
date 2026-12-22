@@ -1,5 +1,8 @@
-#include "mainwindow.hpp"
+#include "../include/mainwindow.hpp"
+#include "../include/core.hpp"
+#include"../include/buttons.hpp"
 
+#include <algorithm>
 #include <QPainter>
 #include <QFont>
 #include <QRect>
@@ -7,6 +10,7 @@
 #include <QStringList>
 #include <QFontDatabase>
 #include <QFontMetricsF>
+#include <QMouseEvent>
 #include <QPainterPath>
 #include <QPen>
 
@@ -19,14 +23,22 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setWindowFlag(Qt::WindowFullscreenButtonHint, false);
 
     loadAssets();
+    setupToggleButton();
+    core.startFocus();
+    syncToggleButton();
+
     connect(&focus_timer, &QTimer::timeout, this, &MainWindow::TimerTick);
     focus_timer.start(1000);
 }
+
 void MainWindow::loadAssets() {
-    bg_pixmap = QPixmap(":/src/assets/bg.png");
+    bg_pixmap = QPixmap(":/src/assets/bg_green.png");
     if (!bg_pixmap.isNull()) {
         bg_pixmap = bg_pixmap.scaled(size(), Qt::IgnoreAspectRatio, Qt::FastTransformation);
     }
+
+    play_pixmap = QPixmap(":/src/assets/play_green.png");
+    pause_pixmap = QPixmap(":/src/assets/pause_green.png");
 
     if (const int font_id = QFontDatabase::addApplicationFont(":/src/assets/fredoka-one.one-regular.ttf"); font_id != -1) {
         if (const QStringList families = QFontDatabase::applicationFontFamilies(font_id); !families.isEmpty()) {
@@ -39,14 +51,48 @@ void MainWindow::loadAssets() {
     }
 }
 
+void MainWindow::setupToggleButton() {
+    constexpr int kBoxHeight = 64;
+    constexpr int kGap = 16;
+
+    const QSize sprite_size = !play_pixmap.isNull()
+        ? play_pixmap.size() * 4
+        : QSize(48, 48);
+
+    const int box_y = height() / 5;
+    const int button_x = (width() - sprite_size.width()) / 2;
+    const int button_y = box_y + kBoxHeight + kGap;
+    toggle_button.setGeometry(QRect(QPoint(button_x, button_y), sprite_size));
+}
+
+void MainWindow::syncToggleButton() {
+    const bool ok = (core.timer() == TimerState::Focus || core.timer() == TimerState::Break);
+    toggle_button.setAssets(ok ? pause_pixmap : play_pixmap);
+}
+
 void MainWindow::TimerTick() {
-    if (remaining > 0) {
-        --remaining;
-    }
-    else {
-        focus_timer.stop();
-    }
+    core.tick(1);
+    syncToggleButton();
     update();
+}
+
+void MainWindow::mousePressEvent(QMouseEvent *event) {
+    if (event->button() != Qt::LeftButton) {
+        QMainWindow::mousePressEvent(event);
+        return;
+    }
+    if (toggle_button.contains(event->pos())) {
+        if (const bool ok = (core.timer() == TimerState::Focus || core.timer() == TimerState::Break)) {
+            core.stopTimer();
+        }
+        else {
+            core.resumeTimer();
+        }
+        syncToggleButton();
+        update();
+        return;
+    }
+    QMainWindow::mousePressEvent(event);
 }
 
 void MainWindow::paintEvent(QPaintEvent*) {
@@ -55,6 +101,7 @@ void MainWindow::paintEvent(QPaintEvent*) {
         painter.drawPixmap(rect(), bg_pixmap);
     }
 
+    remaining = std::max(0, core.remaining());
     const int minutes = remaining / 60;
     const int seconds = remaining % 60;
 
@@ -84,4 +131,6 @@ void MainWindow::paintEvent(QPaintEvent*) {
     const QPen outline(Qt::black, 4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
     painter.strokePath(path, outline);
     painter.fillPath(path, Qt::white);
+
+    toggle_button.paint(&painter);
 }
