@@ -13,15 +13,14 @@
 #include <QMouseEvent>
 #include <QPainterPath>
 #include <QPen>
+#include <QWindow>
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
-    setFixedSize(kWindowSize, kWindowSize);
     setWindowTitle("Focus Pet");
-    setWindowFlags(Qt::Window | Qt::CustomizeWindowHint | Qt::WindowTitleHint |
-                   Qt::WindowSystemMenuHint | Qt::WindowMinimizeButtonHint | Qt::WindowCloseButtonHint);
-    setWindowFlag(Qt::WindowMaximizeButtonHint, false);
-    setWindowFlag(Qt::WindowFullscreenButtonHint, false);
+    setWindowFlags(Qt::Window | Qt::FramelessWindowHint);
+    //setAttribute(Qt::WA_TranslucentBackground, true);
 
+    setupFrame();
     loadAssets();
     setupToggleButton();
     core.startFocus();
@@ -31,10 +30,35 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     focus_timer.start(1000);
 }
 
+void MainWindow::setupFrame() {
+    constexpr int kContentX = 3 * kScale;   // 12
+    constexpr int kContentY = 11 * kScale;  // 44
+
+    setFixedSize(kFrameW, kFrameH);
+    content_rect   = QRect(kContentX, kContentY, kContentW, kContentH);
+    title_bar_rect = QRect(0, 0, kFrameW, kContentY);
+
+    minimize_rect = QRect(117 * kScale, 3 * kScale, 7 * kScale, 7 * kScale);
+    close_rect = QRect(126 * kScale, 3 * kScale, 7 * kScale, 7 * kScale);
+}
+
+void MainWindow::paintFrame(QPainter& painter) const {
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing, false);
+    if (!frame_pixmap.isNull()) {
+        painter.drawPixmap(0, 0, frame_pixmap);
+    }
+    painter.restore();
+}
+
 void MainWindow::loadAssets() {
+    frame_pixmap = QPixmap(":/src/assets/frame.png");
+    if (!frame_pixmap.isNull()) {
+        frame_pixmap = frame_pixmap.scaled(size(), Qt::IgnoreAspectRatio, Qt::FastTransformation);
+    }
     bg_pixmap = QPixmap(":/src/assets/bg_green.png");
     if (!bg_pixmap.isNull()) {
-        bg_pixmap = bg_pixmap.scaled(size(), Qt::IgnoreAspectRatio, Qt::FastTransformation);
+        bg_pixmap = bg_pixmap.scaled(content_rect.size(), Qt::IgnoreAspectRatio, Qt::FastTransformation);
     }
 
     play_pixmap = QPixmap(":/src/assets/play_green.png");
@@ -59,11 +83,12 @@ void MainWindow::setupToggleButton() {
         ? play_pixmap.size() * 4
         : QSize(48, 48);
 
-    const int box_y = height() / 5;
-    const int button_x = (width() - sprite_size.width()) / 2;
+    const int box_y = content_rect.y() + content_rect.height() / 5;
+    const int button_x = content_rect.x() + (content_rect.width() - sprite_size.width()) / 2;
     const int button_y = box_y + kBoxHeight + kGap;
     toggle_button.setGeometry(QRect(QPoint(button_x, button_y), sprite_size));
 }
+
 
 void MainWindow::syncToggleButton() {
     const bool ok = (core.timer() == TimerState::Focus || core.timer() == TimerState::Break);
@@ -81,11 +106,27 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
         QMainWindow::mousePressEvent(event);
         return;
     }
-    if (toggle_button.contains(event->pos())) {
-        if (const bool ok = (core.timer() == TimerState::Focus || core.timer() == TimerState::Break)) {
-            core.stopTimer();
+    if (close_rect.contains(event->pos())) {
+        close();
+        return;
+    }
+    if (minimize_rect.contains(event->pos())) {
+        showMinimized();
+        return;
+    }
+    if (title_bar_rect.contains(event->pos())) {
+        if (QWindow* win = windowHandle(); win != nullptr) {
+            win->startSystemMove();
+        } else {
+            dragging_window = true;
+            drag_offset = event->globalPosition().toPoint() - frameGeometry().topLeft();
         }
-        else {
+        return;
+    }
+    if (toggle_button.contains(event->pos())) {
+        if (core.timer() == TimerState::Focus || core.timer() == TimerState::Break) {
+            core.stopTimer();
+        } else {
             core.resumeTimer();
         }
         syncToggleButton();
@@ -95,10 +136,27 @@ void MainWindow::mousePressEvent(QMouseEvent *event) {
     QMainWindow::mousePressEvent(event);
 }
 
+void MainWindow::mouseMoveEvent(QMouseEvent* event) {
+    if (dragging_window && (event->buttons() & Qt::LeftButton)) {
+        move(event->globalPosition().toPoint() - drag_offset);
+        return;
+    }
+    QMainWindow::mouseMoveEvent(event);
+}
+
+void MainWindow::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton) {
+        dragging_window = false;
+    }
+    QMainWindow::mouseReleaseEvent(event);
+}
+
 void MainWindow::paintEvent(QPaintEvent*) {
     QPainter painter(this);
+    paintFrame(painter);
+
     if (!bg_pixmap.isNull()) {
-        painter.drawPixmap(rect(), bg_pixmap);
+        painter.drawPixmap(content_rect, bg_pixmap);
     }
 
     remaining = std::max(0, core.remaining());
@@ -112,8 +170,8 @@ void MainWindow::paintEvent(QPaintEvent*) {
     constexpr int kBoxHeight = 64;
     constexpr int kExtraGap = 3;
 
-    const int box_x = (width() - kBoxWidth) / 2;
-    const int box_y = height() / 5;
+    const int box_x = content_rect.x() + (content_rect.width() - kBoxWidth) / 2;
+    const int box_y = content_rect.y() + content_rect.height() / 5;
     const QRect timer_rect(box_x, box_y, kBoxWidth, kBoxHeight);
 
     const QFontMetricsF metrics(timer_font);
@@ -133,4 +191,5 @@ void MainWindow::paintEvent(QPaintEvent*) {
     painter.fillPath(path, Qt::white);
 
     toggle_button.paint(&painter);
+
 }

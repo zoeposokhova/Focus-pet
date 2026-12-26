@@ -68,4 +68,6 @@ vcpkg_installed/
 Testing/
 .cache/
 
-.idea
+.idea.idea/
+.DS_Store
+cmake-build-*/

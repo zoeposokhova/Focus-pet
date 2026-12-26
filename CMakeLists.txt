@@ -33,4 +33,5 @@ qt_add_resources(focus_pet "app_assets"
         src/assets/play_green.png
         src/assets/pause_green.png
         src/assets/bg_green.png
+        src/assets/frame.png
 )
